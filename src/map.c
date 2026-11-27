@@ -18,6 +18,18 @@ static void place_random_empty_cell(struct Map* map, char symbol, int avoid_x, i
     }
 }
 
+static void pick_random_spawn_cell(const struct Map* map, int* out_x, int* out_y) {
+    while (1) {
+        int r = rand() % map->height;
+        int c = rand() % map->width;
+        if (map->grid[r][c] == CELL_EMPTY) {
+            *out_x = c;
+            *out_y = r;
+            break;
+        }
+    }
+}
+
 static enum MoveDir read_move_dir(void) {
     char buf[SMALL_BUF_LEN];
     while (1) {
@@ -160,7 +172,7 @@ void generate_forest_floor(struct Map* map, struct Player* player) {
     }
 
     place_random_empty_cell(map, CELL_CAMPFIRE, -1, -1, NULL, NULL);
-    place_random_empty_cell(map, CELL_HERO, -1, -1, &player->x, &player->y);
+    pick_random_spawn_cell(map, &player->x, &player->y);
 }
 
 void spawn_portal_if_ready(struct Map* map, const struct Player* player, int wraps, int* portal_spawned) {
