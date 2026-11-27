@@ -70,6 +70,8 @@ int main(void) {
             show_player_card(player, current_day, current_hour, item_names);
             break;
         case MENU_TIME:
+            manage_time_menu(player, &current_day, &current_hour);
+            break;
         case MENU_PLACE_ITEM:
         case MENU_CLEAR_SLOT:
         case MENU_AUDIT_ID:

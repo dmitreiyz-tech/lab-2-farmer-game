@@ -38,5 +38,6 @@ void destroy_player(struct Player** player);
 const char* get_effect_name(enum StatusEffect effect);
 int ensure_player_exists(const struct Player* player);
 void show_player_card(const struct Player* player, int day, int hour, const char item_names[TOTAL_ITEMS][NAME_LEN]);
+void manage_time_menu(struct Player* player, int* day, int* hour);
 
 #endif

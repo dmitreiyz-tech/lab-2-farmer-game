@@ -95,3 +95,74 @@ void show_player_card(const struct Player* player, int day, int hour, const char
         printf("Слот %d: [%d] (%s)\n", i, id, item_label);
     }
 }
+
+static int hours_until_curfew(int hour) {
+    if (hour == CURFEW_HOUR) {
+        return 0;
+    }
+    if (hour > CURFEW_HOUR) {
+        return (HOURS_IN_DAY - hour) + CURFEW_HOUR;
+    }
+    return CURFEW_HOUR - hour;
+}
+
+static void wait_until_curfew(int* day, int* hour) {
+    int max_allowed = hours_until_curfew(*hour);
+    if (max_allowed <= 0) {
+        printf("Уже 02:00 ночи! Пора ложиться спать.\n");
+        return;
+    }
+
+    printf("До 02:00 ночи можно пропустить не более %d ч.\n", max_allowed);
+    int hours = get_safe_int("Сколько часов подождать? ", 1, MAX_WAIT_HOURS);
+
+    if (hours > max_allowed) {
+        printf("Нельзя бодрствовать дальше 02:00 ночи без сна! Проматываем время до 02:00 (%d ч.).\n", max_allowed);
+        hours = max_allowed;
+    }
+
+    *hour += hours;
+    if (*hour >= HOURS_IN_DAY) {
+        *day += *hour / HOURS_IN_DAY;
+        *hour %= HOURS_IN_DAY;
+    }
+    printf("Время обновлено: День %d, %02d:00\n", *day, *hour);
+}
+
+static void sleep_until_morning(struct Player* player, int* day, int* hour) {
+    *day += 1;
+    *hour = SLEEP_HOUR;
+    player->hp = player->max_hp;
+    player->stamina = player->max_stamina;
+    player->buff.type = EFFECT_HEALTHY;
+    player->buff.turns_left = 0;
+    printf("Вы выспались! Наступил День %d, %02d:00. Здоровье и выносливость полностью восстановлены.\n", *day, *hour);
+}
+
+void manage_time_menu(struct Player* player, int* day, int* hour) {
+    if (!ensure_player_exists(player)) {
+        return;
+    }
+
+    while (1) {
+        printf("\n--- УПРАВЛЕНИЕ ВРЕМЕНЕМ (День %d, %02d:00) ---\n", *day, *hour);
+        printf("[1] Посмотреть на часы\n");
+        printf("[2] Пропустить время (Ждать, но не дальше 02:00)\n");
+        printf("[3] Отдых (Лечь спать до 08:00 следующего дня)\n");
+        printf("[0] Назад в меню\n");
+
+        int sub = get_safe_int("Выберите действие: ", 0, 3);
+        if (sub == 0) {
+            return;
+        }
+        if (sub == 1) {
+            printf("Сейчас: День %d, %02d:00\n", *day, *hour);
+        }
+        else if (sub == 2) {
+            wait_until_curfew(day, hour);
+        }
+        else if (sub == 3) {
+            sleep_until_morning(player, day, hour);
+        }
+    }
+}
