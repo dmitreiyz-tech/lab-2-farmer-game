@@ -244,7 +244,7 @@ void run_adventure(struct Player* player, int* day, int* hour) {
 
         player->x = new_x;
         player->y = new_y;
-        player->stamina -= STEP_STAMINA_COST;
+        apply_step_effects(player, STEP_STAMINA_COST, ROLL_PERCENT_MAX);
 
         if (crossed) {
             wraps++;
@@ -252,6 +252,10 @@ void run_adventure(struct Player* player, int* day, int* hour) {
             spawn_portal_if_ready(map, player, wraps, &portal_spawned);
         }
 
+        if (player->hp <= 0) {
+            trigger_faint_rescue(player, &map, "Здоровье упало до нуля!");
+            return;
+        }
         if (player->stamina <= 0) {
             trigger_faint_rescue(player, &map, "Вы слишком устали!");
             return;

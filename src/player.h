@@ -7,6 +7,8 @@
 #define BASE_MAX_STAMINA 50
 #define START_GOLD 50
 #define BUFF_DURATION_STEPS 10
+#define EFFECT_CHANCE_PERCENT 5
+#define POISON_HP_DAMAGE 2
 
 enum StatusEffect {
     EFFECT_HEALTHY = 0,
@@ -43,5 +45,6 @@ void place_item_in_slot(struct Player* player);
 void clear_inventory_slot(struct Player* player);
 void audit_resource_by_id(const struct Player* player);
 void search_item_by_name(const struct Player* player, const char item_names[TOTAL_ITEMS][NAME_LEN]);
+void apply_step_effects(struct Player* player, int base_stamina_cost, int roll_max);
 
 #endif

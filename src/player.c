@@ -236,3 +236,49 @@ void search_item_by_name(const struct Player* player, const char item_names[TOTA
     }
     printf("(Всего: %d)\n", count);
 }
+
+void apply_step_effects(struct Player* player, int base_stamina_cost, int roll_max) {
+    int stamina_cost = base_stamina_cost;
+
+    if (player->buff.type == EFFECT_SPRAIN && player->buff.turns_left > 0) {
+        stamina_cost = base_stamina_cost * 2;
+    }
+    else if (player->buff.type == EFFECT_VIGOR && player->buff.turns_left > 0) {
+        stamina_cost = 0;
+    }
+
+    player->stamina -= stamina_cost;
+
+    if (player->buff.type == EFFECT_POISON && player->buff.turns_left > 0) {
+        player->hp -= POISON_HP_DAMAGE;
+        if (player->hp < 0) {
+            player->hp = 0;
+        }
+        printf("Отравление отняло %d HP (текущее HP: %d/%d).\n", POISON_HP_DAMAGE, player->hp, player->max_hp);
+    }
+
+    if (player->buff.type != EFFECT_HEALTHY && player->buff.turns_left > 0) {
+        player->buff.turns_left--;
+        if (player->buff.turns_left == 0) {
+            printf("Эффект \"%s\" закончился.\n", get_effect_name(player->buff.type));
+            player->buff.type = EFFECT_HEALTHY;
+        }
+    }
+
+    if (rand() % roll_max < EFFECT_CHANCE_PERCENT) {
+        int pick = rand() % 3;
+        if (pick == 0) {
+            player->buff.type = EFFECT_SPRAIN;
+            printf("Вы наступили на колючку — получено состояние \"Растяжение\" на %d шагов!\n", BUFF_DURATION_STEPS);
+        }
+        else if (pick == 1) {
+            player->buff.type = EFFECT_POISON;
+            printf("Вы съели странную ягоду — получено состояние \"Отравление\" на %d шагов!\n", BUFF_DURATION_STEPS);
+        }
+        else {
+            player->buff.type = EFFECT_VIGOR;
+            printf("Свежий лесной воздух придал сил — получено состояние \"Бодрость\" на %d шагов!\n", BUFF_DURATION_STEPS);
+        }
+        player->buff.turns_left = BUFF_DURATION_STEPS;
+    }
+}
