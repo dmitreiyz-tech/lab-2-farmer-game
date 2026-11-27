@@ -21,6 +21,15 @@
 #define CELL_CAMPFIRE '^'
 #define CELL_PORTAL 'P'
 
+enum MoveDir {
+    MOVE_NONE = 0,
+    MOVE_UP,
+    MOVE_DOWN,
+    MOVE_LEFT,
+    MOVE_RIGHT,
+    MOVE_QUIT
+};
+
 struct Map {
     char** grid;
     int width;
@@ -33,5 +42,6 @@ void destroy_map(struct Map** map);
 void generate_forest_floor(struct Map* map, struct Player* player);
 void spawn_portal_if_ready(struct Map* map, const struct Player* player, int wraps, int* portal_spawned);
 void render_adventure_hud(const struct Player* player, const struct Map* map, int day, int hour, int wraps, int portal_spawned);
+void run_adventure(struct Player* player, int* day, int* hour);
 
 #endif

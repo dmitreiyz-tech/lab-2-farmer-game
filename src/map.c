@@ -1,5 +1,8 @@
+#define _CRT_SECURE_NO_WARNINGS
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
+#include <ctype.h>
 #include "map.h"
 
 static void place_random_empty_cell(struct Map* map, char symbol, int avoid_x, int avoid_y, int* out_x, int* out_y) {
@@ -13,6 +16,76 @@ static void place_random_empty_cell(struct Map* map, char symbol, int avoid_x, i
             break;
         }
     }
+}
+
+static enum MoveDir read_move_dir(void) {
+    char buf[SMALL_BUF_LEN];
+    while (1) {
+        printf("Ход (W - вверх, A - влево, S - вниз, D - вправо, Q - выйти на костре): ");
+        if (scanf("%63s", buf) != 1) {
+            while (getchar() != '\n');
+            continue;
+        }
+        if (strlen(buf) == 1) {
+            char c = (char)toupper((unsigned char)buf[0]);
+            if (c == 'W') return MOVE_UP;
+            if (c == 'S') return MOVE_DOWN;
+            if (c == 'A') return MOVE_LEFT;
+            if (c == 'D') return MOVE_RIGHT;
+            if (c == 'Q') return MOVE_QUIT;
+        }
+        printf("Ошибка: введите W, A, S, D или Q!\n");
+    }
+}
+
+static int is_walkable_cell(char cell) {
+    return (cell != CELL_TREE && cell != CELL_ROCK);
+}
+
+static int wrap_torus_coords(int* new_x, int* new_y, int width, int height) {
+    int wrapped = 0;
+    if (*new_y < 0 || *new_y >= height) {
+        *new_y = (*new_y + height) % height;
+        wrapped = 1;
+    }
+    if (*new_x < 0 || *new_x >= width) {
+        *new_x = (*new_x + width) % width;
+        wrapped = 1;
+    }
+    return wrapped;
+}
+
+static void advance_hour_and_check_curfew(int* day, int* hour, int add_hours) {
+    *hour += add_hours;
+    if (*hour >= HOURS_IN_DAY) {
+        *day += *hour / HOURS_IN_DAY;
+        *hour %= HOURS_IN_DAY;
+    }
+}
+
+static void trigger_faint_rescue(struct Player* player, struct Map** map, const char* reason) {
+    int lost_gold = player->gold / 2;
+    player->gold -= lost_gold;
+    if (player->stamina < 0) {
+        player->stamina = 0;
+    }
+    if (player->hp < 0) {
+        player->hp = 0;
+    }
+    printf("\nОБМОРОК! %s Спасательная служба доставила вас домой и взяла %d золота (осталось: %d).\n",
+        reason, lost_gold, player->gold);
+    destroy_map(map);
+}
+
+static struct Map* generate_next_floor_map(struct Player* player, int next_floor) {
+    int h = MIN_MAP_SIZE + rand() % (MAX_MAP_SIZE - MIN_MAP_SIZE + 1);
+    int w = MIN_MAP_SIZE + rand() % (MAX_MAP_SIZE - MIN_MAP_SIZE + 1);
+    struct Map* next_map = create_map(h, w, next_floor);
+    if (next_map == NULL) {
+        return NULL;
+    }
+    generate_forest_floor(next_map, player);
+    return next_map;
 }
 
 struct Map* create_map(int height, int width, int floor) {
@@ -118,5 +191,94 @@ void render_adventure_hud(const struct Player* player, const struct Map* map, in
             }
         }
         printf("\n");
+    }
+}
+
+void run_adventure(struct Player* player, int* day, int* hour) {
+    if (!ensure_player_exists(player)) {
+        return;
+    }
+    if (player->stamina <= 0) {
+        printf("Недостаточно выносливости для похода! Отдохните в меню времени.\n");
+        return;
+    }
+    if (*hour == CURFEW_HOUR) {
+        printf("На часах 02:00 ночи — время спать, в поход идти нельзя!\n");
+        return;
+    }
+
+    struct Map* map = generate_next_floor_map(player, 1);
+    if (map == NULL) {
+        return;
+    }
+
+    int wraps = 0;
+    int portal_spawned = 0;
+
+    while (map != NULL) {
+        render_adventure_hud(player, map, *day, *hour, wraps, portal_spawned);
+        enum MoveDir dir = read_move_dir();
+
+        if (dir == MOVE_QUIT) {
+            if (map->grid[player->y][player->x] == CELL_CAMPFIRE) {
+                printf("Вы вернулись домой с костра (^)! Золото сохранено: %d.\n", player->gold);
+                destroy_map(&map);
+                return;
+            }
+            printf("Выйти домой по Q можно только стоя на клетке костра (^)!\n");
+            continue;
+        }
+
+        int new_x = player->x;
+        int new_y = player->y;
+        if (dir == MOVE_UP) new_y--;
+        else if (dir == MOVE_DOWN) new_y++;
+        else if (dir == MOVE_LEFT) new_x--;
+        else if (dir == MOVE_RIGHT) new_x++;
+
+        int crossed = wrap_torus_coords(&new_x, &new_y, map->width, map->height);
+        if (!is_walkable_cell(map->grid[new_y][new_x])) {
+            printf("Путь преграждает препятствие (%c)!\n", map->grid[new_y][new_x]);
+            continue;
+        }
+
+        player->x = new_x;
+        player->y = new_y;
+        player->stamina -= STEP_STAMINA_COST;
+
+        if (crossed) {
+            wraps++;
+            printf("Кольцевой переход через край леса! (%d)\n", wraps);
+            spawn_portal_if_ready(map, player, wraps, &portal_spawned);
+        }
+
+        if (player->stamina <= 0) {
+            trigger_faint_rescue(player, &map, "Вы слишком устали!");
+            return;
+        }
+
+        if (map->grid[player->y][player->x] == CELL_PORTAL) {
+            int reward = BASE_GOLD_PER_FLOOR * map->floor;
+            player->gold += reward;
+            player->stamina -= FLOOR_STAMINA_COST;
+            advance_hour_and_check_curfew(day, hour, FLOOR_TIME_COST);
+            printf("Вы прошли через портал! Награда: +%d золота. Потрачено %d выносливости и %d ч.\n",
+                reward, FLOOR_STAMINA_COST, FLOOR_TIME_COST);
+
+            if (player->stamina <= 0) {
+                trigger_faint_rescue(player, &map, "Не хватило сил на новом участке леса!");
+                return;
+            }
+            if (*hour == CURFEW_HOUR) {
+                trigger_faint_rescue(player, &map, "Наступила глубокая ночь (02:00)!");
+                return;
+            }
+
+            int next_floor = map->floor + 1;
+            destroy_map(&map);
+            map = generate_next_floor_map(player, next_floor);
+            wraps = 0;
+            portal_spawned = 0;
+        }
     }
 }

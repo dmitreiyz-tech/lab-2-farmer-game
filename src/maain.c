@@ -6,6 +6,7 @@
 #include <ctype.h>
 #include "utils.h"
 #include "player.h"
+#include "map.h"
 
 int main(void) {
     system("chcp 65001 > nul");
@@ -97,9 +98,7 @@ int main(void) {
             }
             break;
         case MENU_ADVENTURE:
-            if (ensure_player_exists(player)) {
-                printf("Приключение появится в следующих коммитах.\n");
-            }
+            run_adventure(player, &current_day, &current_hour);
             break;
         default:
             printf("Неверный пункт!\n");
