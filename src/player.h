@@ -1,0 +1,40 @@
+#ifndef PLAYER_H
+#define PLAYER_H
+
+#include "utils.h"
+
+#define BASE_MAX_HP 100
+#define BASE_MAX_STAMINA 50
+#define START_GOLD 50
+#define BUFF_DURATION_STEPS 10
+
+enum StatusEffect {
+    EFFECT_HEALTHY = 0,
+    EFFECT_SPRAIN = 1,
+    EFFECT_POISON = 2,
+    EFFECT_VIGOR = 3
+};
+
+struct Buff {
+    enum StatusEffect type;
+    int turns_left;
+};
+
+struct Player {
+    char name[NAME_LEN];
+    int hp;
+    int max_hp;
+    int stamina;
+    int max_stamina;
+    int gold;
+    int x;
+    int y;
+    int inventory[INVENTORY_SIZE];
+    struct Buff buff;
+};
+
+struct Player* create_player(void);
+void destroy_player(struct Player** player);
+const char* get_effect_name(enum StatusEffect effect);
+
+#endif
