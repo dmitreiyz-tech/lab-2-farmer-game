@@ -63,3 +63,35 @@ const char* get_effect_name(enum StatusEffect effect) {
         return "Неизвестно";
     }
 }
+
+int ensure_player_exists(const struct Player* player) {
+    if (player == NULL) {
+        printf("Сначала создайте персонажа (пункт [1])!\n");
+        return 0;
+    }
+    return 1;
+}
+
+void show_player_card(const struct Player* player, int day, int hour, const char item_names[TOTAL_ITEMS][NAME_LEN]) {
+    if (!ensure_player_exists(player)) {
+        return;
+    }
+
+    printf("\n=== КАРТОЧКА ПЕРСОНАЖА ===\n");
+    printf("Имя: %s\n", player->name);
+    printf("Здоровье: %d/%d | Выносливость: %d/%d | Золото: %d\n",
+        player->hp, player->max_hp, player->stamina, player->max_stamina, player->gold);
+    if (player->buff.type != EFFECT_HEALTHY && player->buff.turns_left > 0) {
+        printf("Состояние: %s (осталось ходов: %d)\n", get_effect_name(player->buff.type), player->buff.turns_left);
+    }
+    else {
+        printf("Состояние: %s\n", get_effect_name(EFFECT_HEALTHY));
+    }
+    printf("Дата и время: День %d, %02d:00\n", day, hour);
+    printf("--- Инвентарь ---\n");
+    for (int i = 0; i < INVENTORY_SIZE; i++) {
+        int id = player->inventory[i];
+        const char* item_label = (id >= 0 && id < TOTAL_ITEMS) ? item_names[id] : "Неизвестно";
+        printf("Слот %d: [%d] (%s)\n", i, id, item_label);
+    }
+}
