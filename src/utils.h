@@ -30,5 +30,8 @@ enum MenuChoice {
 };
 
 int get_safe_int(const char* prompt, int min_val, int max_val);
+void load_item_catalog(char item_names[TOTAL_ITEMS][NAME_LEN]);
+void write_diary_entry(const char* farmer_name, int day, int hour, const int inventory[], const char item_names[TOTAL_ITEMS][NAME_LEN]);
+void check_crafting_recipes(const int inventory[], const char item_names[TOTAL_ITEMS][NAME_LEN]);
 
 #endif

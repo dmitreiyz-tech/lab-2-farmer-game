@@ -20,6 +20,8 @@ int main(void) {
         {"Яблоко"}, {"Лопата"}, {"Вода"}, {"Удобрение"}, {"Золото"}
     };
 
+    load_item_catalog(item_names);
+
     while (1) {
         printf("\n=== ВЕСЕЛЫЙ ФЕРМЕР [День: %d, %02d:00] ===\n", current_day, current_hour);
         if (player != NULL) {
@@ -73,16 +75,31 @@ int main(void) {
             manage_time_menu(player, &current_day, &current_hour);
             break;
         case MENU_PLACE_ITEM:
+            place_item_in_slot(player);
+            break;
         case MENU_CLEAR_SLOT:
+            clear_inventory_slot(player);
+            break;
         case MENU_AUDIT_ID:
+            audit_resource_by_id(player);
+            break;
         case MENU_SEARCH_NAME:
+            search_item_by_name(player, item_names);
+            break;
         case MENU_DIARY:
-        case MENU_CRAFT:
-        case MENU_ADVENTURE:
-            if (!ensure_player_exists(player)) {
-                break;
+            if (ensure_player_exists(player)) {
+                write_diary_entry(player->name, current_day, current_hour, player->inventory, item_names);
             }
-            printf("Этот раздел появится в будущем.\n");
+            break;
+        case MENU_CRAFT:
+            if (ensure_player_exists(player)) {
+                check_crafting_recipes(player->inventory, item_names);
+            }
+            break;
+        case MENU_ADVENTURE:
+            if (ensure_player_exists(player)) {
+                printf("Приключение появится в следующих коммитах.\n");
+            }
             break;
         default:
             printf("Неверный пункт!\n");

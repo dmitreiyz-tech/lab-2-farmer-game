@@ -166,3 +166,73 @@ void manage_time_menu(struct Player* player, int* day, int* hour) {
         }
     }
 }
+
+void place_item_in_slot(struct Player* player) {
+    if (!ensure_player_exists(player)) {
+        return;
+    }
+    int slot = get_safe_int("Слот (0-9): ", 0, INVENTORY_SIZE - 1);
+    int id = get_safe_int("ID предмета (0-9): ", 0, TOTAL_ITEMS - 1);
+    player->inventory[slot] = id;
+    printf("Предмет успешно добавлен в слот %d!\n", slot);
+}
+
+void clear_inventory_slot(struct Player* player) {
+    if (!ensure_player_exists(player)) {
+        return;
+    }
+    int slot = get_safe_int("Слот для очистки (0-9): ", 0, INVENTORY_SIZE - 1);
+    player->inventory[slot] = 0;
+    printf("Слот %d очищен!\n", slot);
+}
+
+void audit_resource_by_id(const struct Player* player) {
+    if (!ensure_player_exists(player)) {
+        return;
+    }
+    int target = get_safe_int("ID предмета для поиска (0-9): ", 0, TOTAL_ITEMS - 1);
+    printf("Слоты: ");
+    int count = 0;
+    for (int i = 0; i < INVENTORY_SIZE; i++) {
+        if (player->inventory[i] == target) {
+            printf("%d ", i);
+            count++;
+        }
+    }
+    printf("\nВсего: %d\n", count);
+}
+
+void search_item_by_name(const struct Player* player, const char item_names[TOTAL_ITEMS][NAME_LEN]) {
+    if (!ensure_player_exists(player)) {
+        return;
+    }
+    char query[NAME_LEN];
+    printf("Введите название для поиска: ");
+    if (scanf("%31s", query) != 1) {
+        while (getchar() != '\n');
+        return;
+    }
+
+    int found_id = -1;
+    for (int i = 0; i < TOTAL_ITEMS; i++) {
+        if (strcmp(item_names[i], query) == 0) {
+            found_id = i;
+            break;
+        }
+    }
+
+    if (found_id == -1) {
+        printf("Предмет не найден в каталоге!\n");
+        return;
+    }
+
+    printf("Найден в слотах: ");
+    int count = 0;
+    for (int i = 0; i < INVENTORY_SIZE; i++) {
+        if (player->inventory[i] == found_id) {
+            printf("%d ", i);
+            count++;
+        }
+    }
+    printf("(Всего: %d)\n", count);
+}

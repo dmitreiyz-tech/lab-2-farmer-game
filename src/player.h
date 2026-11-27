@@ -39,5 +39,9 @@ const char* get_effect_name(enum StatusEffect effect);
 int ensure_player_exists(const struct Player* player);
 void show_player_card(const struct Player* player, int day, int hour, const char item_names[TOTAL_ITEMS][NAME_LEN]);
 void manage_time_menu(struct Player* player, int* day, int* hour);
+void place_item_in_slot(struct Player* player);
+void clear_inventory_slot(struct Player* player);
+void audit_resource_by_id(const struct Player* player);
+void search_item_by_name(const struct Player* player, const char item_names[TOTAL_ITEMS][NAME_LEN]);
 
 #endif
