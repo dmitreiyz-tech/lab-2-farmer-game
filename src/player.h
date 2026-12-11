@@ -5,6 +5,8 @@
 
 #define BASE_MAX_HP 100
 #define BASE_MAX_STAMINA 50
+#define BASE_PLAYER_ATTACK 5
+#define BASE_PLAYER_DEFENSE 2
 #define START_GOLD 50
 #define BUFF_DURATION_STEPS 10
 #define EFFECT_CHANCE_PERCENT 5
@@ -28,6 +30,8 @@ struct Player {
     int max_hp;
     int stamina;
     int max_stamina;
+    int attack;
+    int defense;
     int gold;
     int x;
     int y;
@@ -46,5 +50,6 @@ void clear_inventory_slot(struct Player* player);
 void audit_resource_by_id(const struct Player* player);
 void search_item_by_name(const struct Player* player, const char item_names[TOTAL_ITEMS][NAME_LEN]);
 void apply_step_effects(struct Player* player, int base_stamina_cost, int roll_max);
+int add_item_to_inventory(struct Player* player, int item_id);
 
 #endif

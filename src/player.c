@@ -28,6 +28,8 @@ struct Player* create_player(void) {
     p->hp = p->max_hp;
     p->max_stamina = BASE_MAX_STAMINA;
     p->stamina = p->max_stamina;
+    p->attack = BASE_PLAYER_ATTACK;
+    p->defense = BASE_PLAYER_DEFENSE;
     p->gold = START_GOLD;
     p->x = 0;
     p->y = 0;
@@ -79,8 +81,8 @@ void show_player_card(const struct Player* player, int day, int hour, const char
 
     printf("\n=== КАРТОЧКА ПЕРСОНАЖА ===\n");
     printf("Имя: %s\n", player->name);
-    printf("Здоровье: %d/%d | Выносливость: %d/%d | Золото: %d\n",
-        player->hp, player->max_hp, player->stamina, player->max_stamina, player->gold);
+    printf("Здоровье: %d/%d | Выносливость: %d/%d | Атака: %d | Защита: %d | Золото: %d\n",
+        player->hp, player->max_hp, player->stamina, player->max_stamina, player->attack, player->defense, player->gold);
     if (player->buff.type != EFFECT_HEALTHY && player->buff.turns_left > 0) {
         printf("Состояние: %s (осталось ходов: %d)\n", get_effect_name(player->buff.type), player->buff.turns_left);
     }
@@ -281,4 +283,17 @@ void apply_step_effects(struct Player* player, int base_stamina_cost, int roll_m
         }
         player->buff.turns_left = BUFF_DURATION_STEPS;
     }
+}
+
+int add_item_to_inventory(struct Player* player, int item_id) {
+    if (player == NULL || item_id <= 0 || item_id >= TOTAL_ITEMS) {
+        return 0;
+    }
+    for (int i = 0; i < INVENTORY_SIZE; i++) {
+        if (player->inventory[i] == 0) {
+            player->inventory[i] = item_id;
+            return 1;
+        }
+    }
+    return 0;
 }
