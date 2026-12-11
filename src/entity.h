@@ -34,6 +34,9 @@
 #define SYM_MONSTER 'M'
 #define SYM_CHEST 'C'
 
+struct Map;
+struct Player;
+
 enum EntityType {
     ENT_TREE = 0,
     ENT_ROCK = 1,
@@ -59,5 +62,7 @@ struct Entity {
 
 struct Entity* create_entities_array(int count);
 void destroy_entities_array(struct Entity** entities);
+int populate_floor_entities(struct Map* map, const struct Player* player, int floor_depth, struct Entity** out_entities, int* out_count);
+int find_alive_entity_at(const struct Entity* entities, int count, int x, int y);
 
 #endif
