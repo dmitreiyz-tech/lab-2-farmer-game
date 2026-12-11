@@ -71,7 +71,8 @@ static void advance_hour_and_check_curfew(int* day, int* hour, int add_hours) {
     }
 }
 
-static void trigger_faint_rescue(struct Player* player, struct Map** map, struct Entity** entities, const char* reason, char* last_event, size_t event_cap) {
+static void trigger_faint_rescue(struct Player* player, struct Map** map, struct Entity** entities, int day, int harvested_count, int monsters_defeated, const char* reason, char* last_event, size_t event_cap) {
+    int current_floor = (*map != NULL) ? (*map)->floor : 1;
     int lost_gold = player->gold / 2;
     player->gold -= lost_gold;
     if (player->stamina < 0) player->stamina = 0;
@@ -81,6 +82,7 @@ static void trigger_faint_rescue(struct Player* player, struct Map** map, struct
         reason, lost_gold, player->gold);
     destroy_entities_array(entities);
     destroy_map(map);
+    write_adventure_diary_summary(player->name, day, current_floor, harvested_count, monsters_defeated, "Обморок");
 }
 
 static int start_floor(struct Player* player, int floor_num, struct Map** out_map, struct Entity** out_entities, int* out_entity_count) {
@@ -364,9 +366,11 @@ void run_adventure(struct Player* player, int* day, int* hour, const char item_n
         enum MoveDir dir = read_move_dir();
         if (dir == MOVE_QUIT) {
             if (map->grid[player->y][player->x] == CELL_CAMPFIRE) {
+                int current_floor = map->floor;
                 printf("Вы вернулись домой с костра (^)! Золото сохранено: %d.\n", player->gold);
                 destroy_entities_array(&entities);
                 destroy_map(&map);
+                write_adventure_diary_summary(player->name, *day, current_floor, harvested_count, monsters_defeated, "Штатный выход");
                 return;
             }
             snprintf(last_event, sizeof(last_event), "Выйти по Q можно только стоя на костре (^).");
@@ -415,11 +419,11 @@ void run_adventure(struct Player* player, int* day, int* hour, const char item_n
         }
 
         if (player->hp <= 0) {
-            trigger_faint_rescue(player, &map, &entities, "Здоровье упало до нуля!", last_event, sizeof(last_event));
+            trigger_faint_rescue(player, &map, &entities, *day, harvested_count, monsters_defeated, "Здоровье упало до нуля!", last_event, sizeof(last_event));
             return;
         }
         if (player->stamina <= 0) {
-            trigger_faint_rescue(player, &map, &entities, "Вы слишком устали!", last_event, sizeof(last_event));
+            trigger_faint_rescue(player, &map, &entities, *day, harvested_count, monsters_defeated, "Вы слишком устали!", last_event, sizeof(last_event));
             return;
         }
 
@@ -431,11 +435,11 @@ void run_adventure(struct Player* player, int* day, int* hour, const char item_n
             snprintf(last_event, sizeof(last_event), "Портал пройден! +%d золота, новый этаж %d.", reward, map->floor + 1);
 
             if (player->stamina <= 0) {
-                trigger_faint_rescue(player, &map, &entities, "Не хватило сил на новом участке леса!", last_event, sizeof(last_event));
+                trigger_faint_rescue(player, &map, &entities, *day, harvested_count, monsters_defeated, "Не хватило сил на новом участке леса!", last_event, sizeof(last_event));
                 return;
             }
             if (*hour == CURFEW_HOUR) {
-                trigger_faint_rescue(player, &map, &entities, "Наступила глубокая ночь (02:00)!", last_event, sizeof(last_event));
+                trigger_faint_rescue(player, &map, &entities, *day, harvested_count, monsters_defeated, "Наступила глубокая ночь (02:00)!", last_event, sizeof(last_event));
                 return;
             }
 

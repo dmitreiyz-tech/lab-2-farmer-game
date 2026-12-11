@@ -64,6 +64,18 @@ void write_diary_entry(const char* farmer_name, int day, int hour, const int inv
     printf("Успешно записано в diary.txt и выведено на экран!\n");
 }
 
+void write_adventure_diary_summary(const char* farmer_name, int day, int floor, int harvested, int defeated, const char* outcome) {
+    FILE* df = fopen("diary.txt", "a");
+    if (df == NULL) {
+        printf("Ошибка открытия diary.txt для записи отчёта о походе!\n");
+        return;
+    }
+
+    fprintf(df, "[ПОХОД] Фермер: %s | День: %d | Этаж: %d | Добыто ресурсов: %d | Побеждено врагов: %d | Итог: %s\n",
+        farmer_name, day, floor, harvested, defeated, outcome);
+    fclose(df);
+}
+
 void check_crafting_recipes(const int inventory[], const char item_names[TOTAL_ITEMS][NAME_LEN]) {
     FILE* in = fopen("input.txt", "r");
     if (in == NULL) {
