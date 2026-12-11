@@ -105,6 +105,11 @@ static int start_floor(struct Player* player, int floor_num, struct Map** out_ma
     return 1;
 }
 
+static int calc_damage(int attacker_atk, int defender_def) {
+    int dmg = attacker_atk - (defender_def / 2);
+    return (dmg < 1) ? 1 : dmg;
+}
+
 static void handle_resource_harvest(struct Player* player, struct Entity* ent, const char item_names[TOTAL_ITEMS][NAME_LEN], char* last_event, size_t event_cap, int* harvested_count) {
     player->stamina -= ACTION_STAMINA_COST;
     ent->hp -= player->attack;
@@ -138,6 +143,36 @@ static void handle_heal_pickup(struct Player* player, struct Entity* ent, int ne
     if (player->stamina > player->max_stamina) player->stamina = player->max_stamina;
 
     snprintf(last_event, event_cap, "Подобрана аптечка (+): восстановлено до %d HP и %d выносливости.", player->hp, player->stamina);
+}
+
+static void handle_monster_combat(struct Player* player, struct Entity* ent, const char item_names[TOTAL_ITEMS][NAME_LEN], char* last_event, size_t event_cap, int* monsters_defeated) {
+    player->stamina -= ACTION_STAMINA_COST;
+    int to_monster = calc_damage(player->attack, ent->defense);
+    ent->hp -= to_monster;
+
+    if (ent->hp <= 0) {
+        ent->is_alive = 0;
+        (*monsters_defeated)++;
+        player->gold += ent->gold_reward;
+        const char* label = ent->is_mimic ? "Мимик" : "Монстр";
+        if (add_item_to_inventory(player, ent->drop_item_id)) {
+            const char* item_label = (ent->drop_item_id >= 0 && ent->drop_item_id < TOTAL_ITEMS) ? item_names[ent->drop_item_id] : "Трофей";
+            snprintf(last_event, event_cap, "%s повержен! Нанесено %d урона, получено +%d золота и %s.",
+                label, to_monster, ent->gold_reward, item_label);
+        }
+        else {
+            snprintf(last_event, event_cap, "%s повержен! Нанесено %d урона, получено +%d золота (рюкзак полон).",
+                label, to_monster, ent->gold_reward);
+        }
+        return;
+    }
+
+    int to_player = calc_damage(ent->attack, player->defense);
+    player->hp -= to_player;
+    if (player->hp < 0) player->hp = 0;
+
+    snprintf(last_event, event_cap, "Бой с %c: вы нанесли %d урона (HP врага: %d), получено %d урона (ваше HP: %d).",
+        ent->symbol, to_monster, ent->hp, to_player, player->hp);
 }
 
 struct Map* create_map(int height, int width, int floor) {
@@ -275,13 +310,12 @@ void run_adventure(struct Player* player, int* day, int* hour, const char item_n
     int wraps = 0;
     int portal_spawned = 0;
     int harvested_count = 0;
+    int monsters_defeated = 0;
     char last_event[LINE_BUF_LEN] = "Вы вошли в лес.";
 
     while (map != NULL) {
-        /* 1. RENDER */
         render_adventure_hud(player, map, entities, entity_count, *day, *hour, wraps, portal_spawned, last_event);
 
-        /* 2. INPUT */
         enum MoveDir dir = read_move_dir();
         if (dir == MOVE_QUIT) {
             if (map->grid[player->y][player->x] == CELL_CAMPFIRE) {
@@ -294,7 +328,6 @@ void run_adventure(struct Player* player, int* day, int* hour, const char item_n
             continue;
         }
 
-        /* 3. UPDATE */
         int new_x = player->x;
         int new_y = player->y;
         if (dir == MOVE_UP) new_y--;
@@ -317,8 +350,8 @@ void run_adventure(struct Player* player, int* day, int* hour, const char item_n
             else if (ent->type == ENT_HEAL) {
                 handle_heal_pickup(player, ent, new_x, new_y, last_event, sizeof(last_event));
             }
-            else {
-                snprintf(last_event, sizeof(last_event), "На клетке объект %c.", ent->symbol);
+            else if (ent->type == ENT_MONSTER) {
+                handle_monster_combat(player, ent, item_names, last_event, sizeof(last_event), &monsters_defeated);
             }
         }
         else {
