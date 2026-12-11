@@ -175,6 +175,51 @@ static void handle_monster_combat(struct Player* player, struct Entity* ent, con
         ent->symbol, to_monster, ent->hp, to_player, player->hp);
 }
 
+static void handle_chest_interaction(struct Player* player, struct Entity* ent, int floor_depth, const char item_names[TOTAL_ITEMS][NAME_LEN], char* last_event, size_t event_cap) {
+    player->stamina -= ACTION_STAMINA_COST;
+
+    if (rand() % ROLL_PERCENT_MAX < MIMIC_CHANCE_PERCENT) {
+        int mimic_depth = floor_depth + MIMIC_DEPTH_OFFSET;
+        double factor = 1.0 + (double)(mimic_depth - 1) * LEVEL_SCALING_STEP;
+        ent->type = ENT_MONSTER;
+        ent->symbol = SYM_MONSTER;
+        ent->is_mimic = 1;
+        ent->max_hp = (int)(BASE_MONSTER_HP * factor);
+        if (ent->max_hp < 1) ent->max_hp = 1;
+        ent->hp = ent->max_hp;
+        ent->attack = (int)(BASE_MONSTER_ATTACK * factor);
+        if (ent->attack < 1) ent->attack = 1;
+        ent->defense = (int)(BASE_MONSTER_DEFENSE * factor);
+        if (ent->defense < 1) ent->defense = 1;
+        ent->gold_reward = (int)(BASE_MONSTER_GOLD * factor);
+        if (ent->gold_reward < 1) ent->gold_reward = 1;
+        ent->drop_item_id = ITEM_GOLD_ID;
+
+        int ambush_dmg = calc_damage(ent->attack, player->defense);
+        player->hp -= ambush_dmg;
+        if (player->hp < 0) player->hp = 0;
+
+        snprintf(last_event, event_cap, "Сундук оказался Мимиком (уровень этажа %d)! Он куснул вас на %d урона (HP: %d).",
+            mimic_depth, ambush_dmg, player->hp);
+        return;
+    }
+
+    ent->is_alive = 0;
+    player->gold += ent->gold_reward;
+    player->hp += CHEST_HEAL_AMOUNT;
+    if (player->hp > player->max_hp) player->hp = player->max_hp;
+
+    if (add_item_to_inventory(player, ent->drop_item_id)) {
+        const char* item_label = (ent->drop_item_id >= 0 && ent->drop_item_id < TOTAL_ITEMS) ? item_names[ent->drop_item_id] : "Клад";
+        snprintf(last_event, event_cap, "Клад в сундуке! +%d золота, +%d HP и %s в рюкзак.",
+            ent->gold_reward, CHEST_HEAL_AMOUNT, item_label);
+    }
+    else {
+        snprintf(last_event, event_cap, "Клад в сундуке! +%d золота и +%d HP (рюкзак полон).",
+            ent->gold_reward, CHEST_HEAL_AMOUNT);
+    }
+}
+
 struct Map* create_map(int height, int width, int floor) {
     struct Map* m = (struct Map*)malloc(sizeof(struct Map));
     if (m == NULL) {
@@ -352,6 +397,9 @@ void run_adventure(struct Player* player, int* day, int* hour, const char item_n
             }
             else if (ent->type == ENT_MONSTER) {
                 handle_monster_combat(player, ent, item_names, last_event, sizeof(last_event), &monsters_defeated);
+            }
+            else if (ent->type == ENT_CHEST) {
+                handle_chest_interaction(player, ent, map->floor, item_names, last_event, sizeof(last_event));
             }
         }
         else {
