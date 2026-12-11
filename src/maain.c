@@ -98,7 +98,7 @@ int main(void) {
             }
             break;
         case MENU_ADVENTURE:
-            run_adventure(player, &current_day, &current_hour);
+            run_adventure(player, &current_day, &current_hour, item_names);
             break;
         default:
             printf("Неверный пункт!\n");

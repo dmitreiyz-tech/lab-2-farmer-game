@@ -50,10 +50,6 @@ static enum MoveDir read_move_dir(void) {
     }
 }
 
-static int is_walkable_cell(char cell) {
-    return (cell != CELL_TREE && cell != CELL_ROCK);
-}
-
 static int wrap_torus_coords(int* new_x, int* new_y, int width, int height) {
     int wrapped = 0;
     if (*new_y < 0 || *new_y >= height) {
@@ -75,29 +71,73 @@ static void advance_hour_and_check_curfew(int* day, int* hour, int add_hours) {
     }
 }
 
-static void trigger_faint_rescue(struct Player* player, struct Map** map, const char* reason) {
+static void trigger_faint_rescue(struct Player* player, struct Map** map, struct Entity** entities, const char* reason, char* last_event, size_t event_cap) {
     int lost_gold = player->gold / 2;
     player->gold -= lost_gold;
-    if (player->stamina < 0) {
-        player->stamina = 0;
-    }
-    if (player->hp < 0) {
-        player->hp = 0;
-    }
+    if (player->stamina < 0) player->stamina = 0;
+    if (player->hp < 0) player->hp = 0;
+    snprintf(last_event, event_cap, "Обморок: %s Потеряно %d золота.", reason, lost_gold);
     printf("\nОБМОРОК! %s Спасательная служба доставила вас домой и взяла %d золота (осталось: %d).\n",
         reason, lost_gold, player->gold);
+    destroy_entities_array(entities);
     destroy_map(map);
 }
 
-static struct Map* generate_next_floor_map(struct Player* player, int next_floor) {
+static int start_floor(struct Player* player, int floor_num, struct Map** out_map, struct Entity** out_entities, int* out_entity_count) {
     int h = MIN_MAP_SIZE + rand() % (MAX_MAP_SIZE - MIN_MAP_SIZE + 1);
     int w = MIN_MAP_SIZE + rand() % (MAX_MAP_SIZE - MIN_MAP_SIZE + 1);
-    struct Map* next_map = create_map(h, w, next_floor);
+    struct Map* next_map = create_map(h, w, floor_num);
     if (next_map == NULL) {
-        return NULL;
+        return 0;
     }
     generate_forest_floor(next_map, player);
-    return next_map;
+
+    struct Entity* ents = NULL;
+    int ent_count = 0;
+    if (!populate_floor_entities(next_map, player, floor_num, &ents, &ent_count)) {
+        destroy_map(&next_map);
+        return 0;
+    }
+
+    *out_map = next_map;
+    *out_entities = ents;
+    *out_entity_count = ent_count;
+    return 1;
+}
+
+static void handle_resource_harvest(struct Player* player, struct Entity* ent, const char item_names[TOTAL_ITEMS][NAME_LEN], char* last_event, size_t event_cap, int* harvested_count) {
+    player->stamina -= ACTION_STAMINA_COST;
+    ent->hp -= player->attack;
+    const char* item_label = (ent->drop_item_id >= 0 && ent->drop_item_id < TOTAL_ITEMS) ? item_names[ent->drop_item_id] : "Ресурс";
+
+    if (ent->hp <= 0) {
+        ent->is_alive = 0;
+        (*harvested_count)++;
+        if (add_item_to_inventory(player, ent->drop_item_id)) {
+            snprintf(last_event, event_cap, "Вы разрубили %c и получили: %s!", ent->symbol, item_label);
+        }
+        else {
+            snprintf(last_event, event_cap, "Рюкзак полон! %s пропал.", item_label);
+        }
+    }
+    else {
+        snprintf(last_event, event_cap, "Удар по %c на %d урона (осталось прочности: %d).", ent->symbol, player->attack, ent->hp);
+    }
+}
+
+static void handle_heal_pickup(struct Player* player, struct Entity* ent, int new_x, int new_y, char* last_event, size_t event_cap) {
+    player->stamina -= ACTION_STAMINA_COST;
+    player->x = new_x;
+    player->y = new_y;
+    ent->is_alive = 0;
+
+    player->hp += HEAL_ITEM_HP;
+    if (player->hp > player->max_hp) player->hp = player->max_hp;
+
+    player->stamina += HEAL_ITEM_STAMINA;
+    if (player->stamina > player->max_stamina) player->stamina = player->max_stamina;
+
+    snprintf(last_event, event_cap, "Подобрана аптечка (+): восстановлено до %d HP и %d выносливости.", player->hp, player->stamina);
 }
 
 struct Map* create_map(int height, int width, int floor) {
@@ -154,9 +194,8 @@ void generate_forest_floor(struct Map* map, struct Player* player) {
     int empty_count = 0;
     for (int i = 0; i < map->height; i++) {
         for (int j = 0; j < map->width; j++) {
-            int roll = rand() % ROLL_PERCENT_MAX;
-            if (roll < OBSTACLE_CHANCE_PERCENT) {
-                map->grid[i][j] = (rand() % 2 == 0) ? CELL_TREE : CELL_ROCK;
+            if (rand() % ROLL_PERCENT_MAX < OBSTACLE_CHANCE_PERCENT) {
+                map->grid[i][j] = CELL_WALL;
             }
             else {
                 map->grid[i][j] = CELL_EMPTY;
@@ -183,9 +222,9 @@ void spawn_portal_if_ready(struct Map* map, const struct Player* player, int wra
     }
 }
 
-void render_adventure_hud(const struct Player* player, const struct Map* map, int day, int hour, int wraps, int portal_spawned) {
-    printf("\nHP: %d/%d | Выносливость: %d/%d | Золото: %d | Этаж: %d | Время: %02d:00 (День %d)\n",
-        player->hp, player->max_hp, player->stamina, player->max_stamina, player->gold, map->floor, hour, day);
+void render_adventure_hud(const struct Player* player, const struct Map* map, const struct Entity* entities, int entity_count, int day, int hour, int wraps, int portal_spawned, const char* last_event) {
+    printf("\nHP: %d/%d | Выносливость: %d/%d | Атака: %d | Защита: %d | Золото: %d | Этаж: %d | Время: %02d:00 (День %d)\n",
+        player->hp, player->max_hp, player->stamina, player->max_stamina, player->attack, player->defense, player->gold, map->floor, hour, day);
     printf("Состояние: %s", get_effect_name(player->buff.type));
     if (player->buff.type != EFFECT_HEALTHY && player->buff.turns_left > 0) {
         printf(" (%d ходов)", player->buff.turns_left);
@@ -199,19 +238,26 @@ void render_adventure_hud(const struct Player* player, const struct Map* map, in
                 printf("%c ", CELL_HERO);
             }
             else {
-                printf("%c ", map->grid[i][j]);
+                int ent_idx = find_alive_entity_at(entities, entity_count, j, i);
+                if (ent_idx != -1) {
+                    printf("%c ", entities[ent_idx].symbol);
+                }
+                else {
+                    printf("%c ", map->grid[i][j]);
+                }
             }
         }
         printf("\n");
     }
+    printf("Последнее событие: %s\n", last_event);
 }
 
-void run_adventure(struct Player* player, int* day, int* hour) {
+void run_adventure(struct Player* player, int* day, int* hour, const char item_names[TOTAL_ITEMS][NAME_LEN]) {
     if (!ensure_player_exists(player)) {
         return;
     }
-    if (player->stamina <= 0) {
-        printf("Недостаточно выносливости для похода! Отдохните в меню времени.\n");
+    if (player->stamina <= 0 || player->hp <= 0) {
+        printf("Недостаточно сил или здоровья для похода! Отдохните в меню времени.\n");
         return;
     }
     if (*hour == CURFEW_HOUR) {
@@ -219,28 +265,36 @@ void run_adventure(struct Player* player, int* day, int* hour) {
         return;
     }
 
-    struct Map* map = generate_next_floor_map(player, 1);
-    if (map == NULL) {
+    struct Map* map = NULL;
+    struct Entity* entities = NULL;
+    int entity_count = 0;
+    if (!start_floor(player, 1, &map, &entities, &entity_count)) {
         return;
     }
 
     int wraps = 0;
     int portal_spawned = 0;
+    int harvested_count = 0;
+    char last_event[LINE_BUF_LEN] = "Вы вошли в лес.";
 
     while (map != NULL) {
-        render_adventure_hud(player, map, *day, *hour, wraps, portal_spawned);
-        enum MoveDir dir = read_move_dir();
+        /* 1. RENDER */
+        render_adventure_hud(player, map, entities, entity_count, *day, *hour, wraps, portal_spawned, last_event);
 
+        /* 2. INPUT */
+        enum MoveDir dir = read_move_dir();
         if (dir == MOVE_QUIT) {
             if (map->grid[player->y][player->x] == CELL_CAMPFIRE) {
                 printf("Вы вернулись домой с костра (^)! Золото сохранено: %d.\n", player->gold);
+                destroy_entities_array(&entities);
                 destroy_map(&map);
                 return;
             }
-            printf("Выйти домой по Q можно только стоя на клетке костра (^)!\n");
+            snprintf(last_event, sizeof(last_event), "Выйти по Q можно только стоя на костре (^).");
             continue;
         }
 
+        /* 3. UPDATE */
         int new_x = player->x;
         int new_y = player->y;
         if (dir == MOVE_UP) new_y--;
@@ -249,27 +303,42 @@ void run_adventure(struct Player* player, int* day, int* hour) {
         else if (dir == MOVE_RIGHT) new_x++;
 
         int crossed = wrap_torus_coords(&new_x, &new_y, map->width, map->height);
-        if (!is_walkable_cell(map->grid[new_y][new_x])) {
-            printf("Путь преграждает препятствие (%c)!\n", map->grid[new_y][new_x]);
+        if (map->grid[new_y][new_x] == CELL_WALL) {
+            snprintf(last_event, sizeof(last_event), "Путь преграждает стена (#).");
             continue;
         }
 
-        player->x = new_x;
-        player->y = new_y;
-        apply_step_effects(player, STEP_STAMINA_COST, ROLL_PERCENT_MAX);
-
-        if (crossed) {
-            wraps++;
-            printf("Кольцевой переход через край леса! (%d)\n", wraps);
-            spawn_portal_if_ready(map, player, wraps, &portal_spawned);
+        int ent_idx = find_alive_entity_at(entities, entity_count, new_x, new_y);
+        if (ent_idx != -1) {
+            struct Entity* ent = &entities[ent_idx];
+            if (ent->type == ENT_TREE || ent->type == ENT_ROCK) {
+                handle_resource_harvest(player, ent, item_names, last_event, sizeof(last_event), &harvested_count);
+            }
+            else if (ent->type == ENT_HEAL) {
+                handle_heal_pickup(player, ent, new_x, new_y, last_event, sizeof(last_event));
+            }
+            else {
+                snprintf(last_event, sizeof(last_event), "На клетке объект %c.", ent->symbol);
+            }
+        }
+        else {
+            player->x = new_x;
+            player->y = new_y;
+            apply_step_effects(player, STEP_STAMINA_COST, ROLL_PERCENT_MAX);
+            snprintf(last_event, sizeof(last_event), "Шаг на (%d, %d).", player->x, player->y);
+            if (crossed) {
+                wraps++;
+                spawn_portal_if_ready(map, player, wraps, &portal_spawned);
+                snprintf(last_event, sizeof(last_event), "Переход через край леса (%d/%d).", wraps, REQUIRED_WRAPS_FOR_PORTAL);
+            }
         }
 
         if (player->hp <= 0) {
-            trigger_faint_rescue(player, &map, "Здоровье упало до нуля!");
+            trigger_faint_rescue(player, &map, &entities, "Здоровье упало до нуля!", last_event, sizeof(last_event));
             return;
         }
         if (player->stamina <= 0) {
-            trigger_faint_rescue(player, &map, "Вы слишком устали!");
+            trigger_faint_rescue(player, &map, &entities, "Вы слишком устали!", last_event, sizeof(last_event));
             return;
         }
 
@@ -278,21 +347,23 @@ void run_adventure(struct Player* player, int* day, int* hour) {
             player->gold += reward;
             player->stamina -= FLOOR_STAMINA_COST;
             advance_hour_and_check_curfew(day, hour, FLOOR_TIME_COST);
-            printf("Вы прошли через портал! Награда: +%d золота. Потрачено %d выносливости и %d ч.\n",
-                reward, FLOOR_STAMINA_COST, FLOOR_TIME_COST);
+            snprintf(last_event, sizeof(last_event), "Портал пройден! +%d золота, новый этаж %d.", reward, map->floor + 1);
 
             if (player->stamina <= 0) {
-                trigger_faint_rescue(player, &map, "Не хватило сил на новом участке леса!");
+                trigger_faint_rescue(player, &map, &entities, "Не хватило сил на новом участке леса!", last_event, sizeof(last_event));
                 return;
             }
             if (*hour == CURFEW_HOUR) {
-                trigger_faint_rescue(player, &map, "Наступила глубокая ночь (02:00)!");
+                trigger_faint_rescue(player, &map, &entities, "Наступила глубокая ночь (02:00)!", last_event, sizeof(last_event));
                 return;
             }
 
             int next_floor = map->floor + 1;
+            destroy_entities_array(&entities);
             destroy_map(&map);
-            map = generate_next_floor_map(player, next_floor);
+            if (!start_floor(player, next_floor, &map, &entities, &entity_count)) {
+                return;
+            }
             wraps = 0;
             portal_spawned = 0;
         }
