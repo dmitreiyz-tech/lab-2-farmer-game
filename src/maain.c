@@ -2,107 +2,125 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <time.h>
 #include <ctype.h>
-#include "utils.h"
+#include <time.h>
 #include "player.h"
 #include "map.h"
+#include "utils.h"
+#include "save.h"
 
-int main(void) {
-    system("chcp 65001 > nul");
+static void print_farm_menu(const struct Player* player, int day, int hour) {
+    printf("\n=== Весёлый фермер | День %d, %02d:00 ===\n", day, hour);
+    if (player != NULL) {
+        printf("Герой: %s | HP: %d/%d | Выносливость: %d/%d | Золото: %d\n",
+            player->name, player->hp, player->max_hp, player->stamina, player->max_stamina, player->gold);
+    }
+    else {
+        printf("Герой: не создан\n");
+    }
+    printf("1 / N - Создать нового персонажа\n");
+    printf("2 / A - Отправиться в поход\n");
+    printf("S - Сохранить персонажа (save.txt)\n");
+    printf("L - Загрузить персонажа (save.txt)\n");
+    printf("P - Показать статистику\n");
+    printf("0 / Q - Выход\n");
+}
+
+static char read_menu_cmd(void) {
+    char buf[64];
+    while (1) {
+        printf("Выбор: ");
+        if (scanf("%63s", buf) != 1) {
+            while (getchar() != '\n');
+            continue;
+        }
+        if (strlen(buf) == 1) {
+            return (char)toupper((unsigned char)buf[0]);
+        }
+        printf("Неверный пункт меню.\n");
+    }
+}
+
+int main(int argc, char* argv[]) {
     srand((unsigned int)time(NULL));
 
+    char item_names[TOTAL_ITEMS][NAME_LEN];
+    load_item_catalog("items.txt", item_names);
+
     struct Player* player = NULL;
-    int current_day = START_DAY;
-    int current_hour = START_HOUR;
+    int day = 1;
+    int hour = 8;
+    time_t session_start = time(NULL);
 
-    char item_names[TOTAL_ITEMS][NAME_LEN] = {
-        {"Пусто"}, {"Дерево"}, {"Камень"}, {"Семена"}, {"Пшеница"},
-        {"Яблоко"}, {"Лопата"}, {"Вода"}, {"Удобрение"}, {"Золото"}
-    };
-
-    load_item_catalog(item_names);
-
-    while (1) {
-        printf("\n=== ВЕСЕЛЫЙ ФЕРМЕР [День: %d, %02d:00] ===\n", current_day, current_hour);
-        if (player != NULL) {
-            printf("Герой: %s | HP: %d/%d | Выносливость: %d/%d | Золото: %d\n",
-                player->name, player->hp, player->max_hp, player->stamina, player->max_stamina, player->gold);
-        }
-        else {
-            printf("Герой: не создан\n");
-        }
-
-        printf("[1] Создать / пересоздать персонажа\n");
-        printf("[2] Карточка персонажа\n");
-        printf("[3] Управление временем\n");
-        printf("[4] Положить предмет в слот\n");
-        printf("[5] Выбросить предмет\n");
-        printf("[6] Ревизия ресурсов\n");
-        printf("[7] Поиск предмета по названию\n");
-        printf("[8] Записать состояние в дневник (diary.txt)\n");
-        printf("[9] Проверка рецептов крафта\n");
-        printf("[10] Отправиться в приключение\n");
-        printf("[0] Выход\n");
-
-        int choice = get_safe_int("Выберите пункт: ", MENU_EXIT, MENU_ADVENTURE);
-
-        switch (choice) {
-        case MENU_EXIT:
-            destroy_player(&player);
-            printf("Выход из игры. До свидания!\n");
-            return 0;
-        case MENU_CREATE_PLAYER:
-            if (player != NULL) {
-                char answer[SMALL_BUF_LEN];
-                printf("Персонаж уже существует. Удалить его и создать нового? (y/n): ");
-                if (scanf("%63s", answer) != 1) {
-                    while (getchar() != '\n');
-                    break;
-                }
-                char first = (char)tolower((unsigned char)answer[0]);
-                if (first != 'y') {
-                    printf("Пересоздание отменено.\n");
-                    break;
-                }
-                destroy_player(&player);
-            }
-            player = create_player();
-            break;
-        case MENU_PLAYER_CARD:
-            show_player_card(player, current_day, current_hour, item_names);
-            break;
-        case MENU_TIME:
-            manage_time_menu(player, &current_day, &current_hour);
-            break;
-        case MENU_PLACE_ITEM:
-            place_item_in_slot(player);
-            break;
-        case MENU_CLEAR_SLOT:
-            clear_inventory_slot(player);
-            break;
-        case MENU_AUDIT_ID:
-            audit_resource_by_id(player);
-            break;
-        case MENU_SEARCH_NAME:
-            search_item_by_name(player, item_names);
-            break;
-        case MENU_DIARY:
-            if (ensure_player_exists(player)) {
-                write_diary_entry(player->name, current_day, current_hour, player->inventory, item_names);
-            }
-            break;
-        case MENU_CRAFT:
-            if (ensure_player_exists(player)) {
-                check_crafting_recipes(player->inventory, item_names);
-            }
-            break;
-        case MENU_ADVENTURE:
-            run_adventure(player, &current_day, &current_hour, item_names);
-            break;
-        default:
-            printf("Неверный пункт!\n");
-            break;
+    if (argc > 1) {
+        if (load_game(argv[1], &player, &day, &hour)) {
+            printf("Профиль загружен из '%s'.\n", argv[1]);
+            session_start = time(NULL);
         }
     }
+
+    int running = 1;
+    while (running) {
+        print_farm_menu(player, day, hour);
+        char cmd = read_menu_cmd();
+
+        if (cmd == '0' || cmd == 'Q') {
+            running = 0;
+        }
+        else if (cmd == '1' || cmd == 'N') {
+            char name[NAME_LEN];
+            printf("Введите имя героя: ");
+            while (getchar() != '\n');
+            if (fgets(name, sizeof(name), stdin) != NULL) {
+                size_t len = strlen(name);
+                while (len > 0 && (name[len - 1] == '\n' || name[len - 1] == '\r')) {
+                    name[--len] = '\0';
+                }
+                if (len == 0) {
+                    snprintf(name, sizeof(name), "Фермер");
+                }
+                if (player != NULL) {
+                    destroy_player(&player);
+                }
+                player = create_player();
+                if (player != NULL) {
+                    init_player(player, name);
+                    day = 1;
+                    hour = 8;
+                    session_start = time(NULL);
+                }
+            }
+        }
+        else if (cmd == '2' || cmd == 'A') {
+            run_adventure(player, &day, &hour, item_names);
+        }
+        else if (cmd == 'S') {
+            if (ensure_player_exists(player)) {
+                double elapsed = difftime(time(NULL), session_start);
+                if (save_game("save.txt", player, day, hour, elapsed)) {
+                    player->stats.total_play_time_sec += elapsed;
+                    session_start = time(NULL);
+                    printf("Сохранено в save.txt.\n");
+                }
+            }
+        }
+        else if (cmd == 'L') {
+            if (load_game("save.txt", &player, &day, &hour)) {
+                session_start = time(NULL);
+                printf("Загружено из save.txt.\n");
+            }
+        }
+        else if (cmd == 'P') {
+            if (ensure_player_exists(player)) {
+                print_player_stats(player);
+            }
+        }
+    }
+
+    if (player != NULL) {
+        player->stats.total_play_time_sec += difftime(time(NULL), session_start);
+        destroy_player(&player);
+    }
+
+    return 0;
 }
