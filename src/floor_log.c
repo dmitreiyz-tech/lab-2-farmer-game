@@ -4,8 +4,21 @@
 #include <string.h>
 #include "floor_log.h"
 
+#ifdef _WIN32
+#include <direct.h>
+#define MKDIR_LOGS(dir) _mkdir(dir)
+#else
+#include <sys/stat.h>
+#include <sys/types.h>
+#define MKDIR_LOGS(dir) mkdir((dir), 0755)
+#endif
+
 #define LOG_PATH_LEN 256
 #define LOG_TS_LEN 32
+
+static void ensure_logs_dir(void) {
+    MKDIR_LOGS("logs");
+}
 
 static void sanitize_hero_name(const char* src, char* dst, size_t cap) {
     size_t out = 0;
@@ -30,6 +43,8 @@ void floor_log_open(struct FloorLog* log, const struct Player* player, int floor
     }
     memset(log, 0, sizeof(*log));
     log->start_time = time(NULL);
+
+    ensure_logs_dir();
 
     char ts[LOG_TS_LEN] = { 0 };
     struct tm* tm_info = localtime(&log->start_time);
