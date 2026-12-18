@@ -11,40 +11,67 @@ static void init_default_inventory(int inventory[INVENTORY_SIZE]) {
     }
 }
 
-struct Player* create_player(void) {
+struct Player* create_player_empty(void) {
     struct Player* p = (struct Player*)malloc(sizeof(struct Player));
     if (p == NULL) {
         printf("Ошибка выделения памяти под персонажа!\n");
         return NULL;
     }
-
-    printf("Введите имя фермера: ");
-    if (scanf("%31s", p->name) != 1) {
-        strcpy(p->name, "Фермер");
-        while (getchar() != '\n');
-    }
-
-    p->max_hp = BASE_MAX_HP;
-    p->hp = p->max_hp;
-    p->max_stamina = BASE_MAX_STAMINA;
-    p->stamina = p->max_stamina;
-    p->attack = BASE_PLAYER_ATTACK;
-    p->defense = BASE_PLAYER_DEFENSE;
-    p->gold = START_GOLD;
-    p->x = 0;
-    p->y = 0;
+    memset(p, 0, sizeof(struct Player));
     p->buff.type = EFFECT_HEALTHY;
     p->buff.turns_left = 0;
-    init_default_inventory(p->inventory);
-    memset(&p->stats, 0, sizeof(p->stats));
     p->stats.best_floor_time_sec = -1.0;
     p->session_start_time = time(NULL);
+    return p;
+}
+
+void init_player(struct Player* player, const char* name) {
+    if (player == NULL) {
+        return;
+    }
+    if (name != NULL && name[0] != '\0') {
+        strncpy(player->name, name, NAME_LEN - 1);
+        player->name[NAME_LEN - 1] = '\0';
+    }
+    else {
+        strcpy(player->name, "Фермер");
+    }
+    player->max_hp = BASE_MAX_HP;
+    player->hp = player->max_hp;
+    player->max_stamina = BASE_MAX_STAMINA;
+    player->stamina = player->max_stamina;
+    player->attack = BASE_PLAYER_ATTACK;
+    player->defense = BASE_PLAYER_DEFENSE;
+    player->gold = START_GOLD;
+    player->x = 0;
+    player->y = 0;
+    player->buff.type = EFFECT_HEALTHY;
+    player->buff.turns_left = 0;
+    init_default_inventory(player->inventory);
+    memset(&player->stats, 0, sizeof(player->stats));
+    player->stats.best_floor_time_sec = -1.0;
+    player->session_start_time = time(NULL);
+}
+
+struct Player* create_player(void) {
+    struct Player* p = create_player_empty();
+    if (p == NULL) {
+        return NULL;
+    }
+
+    char name[NAME_LEN];
+    printf("Введите имя фермера: ");
+    if (scanf("%31s", name) != 1) {
+        strcpy(name, "Фермер");
+        while (getchar() != '\n');
+    }
+    init_player(p, name);
 
     printf("Персонаж \"%s\" создан!\n", p->name);
     return p;
 }
 
-static void print_player_stats(const struct Player* player, double play_time_sec) {
+void print_player_stats(const struct Player* player, double play_time_sec) {
     int total_sec = (int)(play_time_sec >= 0.0 ? play_time_sec : 0.0);
 
     printf("\n=== Статистика героя: %s ===\n", player->name);
@@ -122,7 +149,6 @@ void show_player_card(const struct Player* player, int day, int hour, const char
         const char* item_label = (id >= 0 && id < TOTAL_ITEMS) ? item_names[id] : "Неизвестно";
         printf("Слот %d: [%d] (%s)\n", i, id, item_label);
     }
-    print_player_stats(player, player->stats.total_play_time_sec + difftime(time(NULL), player->session_start_time));
 }
 
 static int hours_until_curfew(int hour) {

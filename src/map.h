@@ -3,6 +3,7 @@
 
 #include "player.h"
 #include "entity.h"
+#include "floor_log.h"
 
 #define MIN_MAP_SIZE 5
 #define MAX_MAP_SIZE 30

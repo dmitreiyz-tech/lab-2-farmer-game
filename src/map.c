@@ -537,6 +537,9 @@ void run_adventure(struct Player* player, int* day, int* hour, const char item_n
     time_t floor_start_time = time(NULL);
     int timed_floor = map->floor;
 
+    struct FloorLog floor_log;
+    floor_log_open(&floor_log, player, map->floor, player->x, player->y);
+
     int wraps = 0;
     int portal_spawned = 0;
     int harvested_count = 0;
@@ -545,19 +548,18 @@ void run_adventure(struct Player* player, int* day, int* hour, const char item_n
 
     render_adventure_hud(player, map, entities, entity_count, *day, *hour, wraps, portal_spawned, last_event);
 
-    /* ИГРОВОЙ ЦИКЛ */
     int running = 1;
     while (running) {
-        /* 1. INPUT */
         enum MoveDir dir = read_move_dir();
 
-        /* 2. UPDATE */
         running = adventure_update(
             player, &map, &entities, &entity_count,
             day, hour, &wraps, &portal_spawned,
             &harvested_count, &monsters_defeated,
             item_names, last_event, sizeof(last_event), dir
         );
+
+        floor_log_write(&floor_log, last_event);
 
         if (!running) {
             record_floor_time(player, timed_floor, difftime(time(NULL), floor_start_time));
@@ -566,11 +568,14 @@ void run_adventure(struct Player* player, int* day, int* hour, const char item_n
             record_floor_time(player, timed_floor, difftime(time(NULL), floor_start_time));
             timed_floor = map->floor;
             floor_start_time = time(NULL);
+            floor_log_close(&floor_log);
+            floor_log_open(&floor_log, player, map->floor, player->x, player->y);
         }
 
-        /* 3. RENDER */
         if (running) {
             render_adventure_hud(player, map, entities, entity_count, *day, *hour, wraps, portal_spawned, last_event);
         }
     }
+
+    floor_log_close(&floor_log);
 }
