@@ -36,9 +36,33 @@ struct Player* create_player(void) {
     p->buff.type = EFFECT_HEALTHY;
     p->buff.turns_left = 0;
     init_default_inventory(p->inventory);
+    memset(&p->stats, 0, sizeof(p->stats));
+    p->stats.best_floor_time_sec = -1.0;
+    p->session_start_time = time(NULL);
 
     printf("Персонаж \"%s\" создан!\n", p->name);
     return p;
+}
+
+static void print_player_stats(const struct Player* player, double play_time_sec) {
+    int total_sec = (int)(play_time_sec >= 0.0 ? play_time_sec : 0.0);
+
+    printf("\n=== Статистика героя: %s ===\n", player->name);
+    printf("Шагов сделано: %d\n", player->stats.total_steps);
+    printf("Ресурсов добыто: %d\n", player->stats.resources_gathered);
+    printf("Аптечек собрано: %d\n", player->stats.heals_collected);
+    printf("Противников побеждено: %d\n", player->stats.monsters_defeated);
+    printf("Максимальный этаж: %d\n", player->stats.max_floor);
+    printf("Макс. нанесённый урон: %d\n", player->stats.max_damage_dealt);
+    printf("Макс. полученный урон: %d\n", player->stats.max_damage_taken);
+    if (player->stats.best_floor_time_sec >= 0.0) {
+        printf("Рекорд скорости этажа: %.0f сек.\n", player->stats.best_floor_time_sec);
+    }
+    else {
+        printf("Рекорд скорости этажа: нет данных\n");
+    }
+    printf("Суммарное время в игре: %d мин %d сек (%.0f сек.)\n",
+        total_sec / 60, total_sec % 60, play_time_sec);
 }
 
 void destroy_player(struct Player** player) {
@@ -46,6 +70,8 @@ void destroy_player(struct Player** player) {
         return;
     }
     void* addr = (void*)(*player);
+    (*player)->stats.total_play_time_sec += difftime(time(NULL), (*player)->session_start_time);
+    print_player_stats(*player, (*player)->stats.total_play_time_sec);
     free(*player);
     *player = NULL;
     printf("Память структуры по адресу %p освобождена\n", addr);
@@ -96,6 +122,7 @@ void show_player_card(const struct Player* player, int day, int hour, const char
         const char* item_label = (id >= 0 && id < TOTAL_ITEMS) ? item_names[id] : "Неизвестно";
         printf("Слот %d: [%d] (%s)\n", i, id, item_label);
     }
+    print_player_stats(player, player->stats.total_play_time_sec + difftime(time(NULL), player->session_start_time));
 }
 
 static int hours_until_curfew(int hour) {
@@ -296,4 +323,28 @@ int add_item_to_inventory(struct Player* player, int item_id) {
         }
     }
     return 0;
+}
+
+void record_damage_dealt(struct Player* player, int damage) {
+    if (player != NULL && damage > player->stats.max_damage_dealt) {
+        player->stats.max_damage_dealt = damage;
+    }
+}
+
+void record_damage_taken(struct Player* player, int damage) {
+    if (player != NULL && damage > player->stats.max_damage_taken) {
+        player->stats.max_damage_taken = damage;
+    }
+}
+
+void record_floor_time(struct Player* player, int floor_num, double elapsed_sec) {
+    if (player == NULL) {
+        return;
+    }
+    if (floor_num > player->stats.max_floor) {
+        player->stats.max_floor = floor_num;
+    }
+    if (elapsed_sec >= 0.0 && (player->stats.best_floor_time_sec < 0.0 || elapsed_sec < player->stats.best_floor_time_sec)) {
+        player->stats.best_floor_time_sec = elapsed_sec;
+    }
 }

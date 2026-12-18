@@ -1,6 +1,7 @@
 #ifndef PLAYER_H
 #define PLAYER_H
 
+#include <time.h>
 #include "utils.h"
 
 #define BASE_MAX_HP 100
@@ -24,6 +25,18 @@ struct Buff {
     int turns_left;
 };
 
+struct Stats {
+    int total_steps;
+    int resources_gathered;
+    int heals_collected;
+    int monsters_defeated;
+    int max_floor;
+    int max_damage_dealt;
+    int max_damage_taken;
+    double best_floor_time_sec;
+    double total_play_time_sec;
+};
+
 struct Player {
     char name[NAME_LEN];
     int hp;
@@ -37,6 +50,8 @@ struct Player {
     int y;
     int inventory[INVENTORY_SIZE];
     struct Buff buff;
+    struct Stats stats;
+    time_t session_start_time;
 };
 
 struct Player* create_player(void);
@@ -51,5 +66,8 @@ void audit_resource_by_id(const struct Player* player);
 void search_item_by_name(const struct Player* player, const char item_names[TOTAL_ITEMS][NAME_LEN]);
 void apply_step_effects(struct Player* player, int base_stamina_cost, int roll_max);
 int add_item_to_inventory(struct Player* player, int item_id);
+void record_damage_dealt(struct Player* player, int damage);
+void record_damage_taken(struct Player* player, int damage);
+void record_floor_time(struct Player* player, int floor_num, double elapsed_sec);
 
 #endif

@@ -3,6 +3,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <ctype.h>
+#include <time.h>
 #include "map.h"
 
 static void place_random_empty_cell(struct Map* map, char symbol, int avoid_x, int avoid_y, int* out_x, int* out_y) {
@@ -117,6 +118,10 @@ static int start_floor(
         return 0;
     }
 
+    if (floor_num > player->stats.max_floor) {
+        player->stats.max_floor = floor_num;
+    }
+
     *out_map = next_map;
     *out_entities = ents;
     *out_entity_count = ent_count;
@@ -138,6 +143,7 @@ static void handle_resource_harvest(
 {
     player->stamina -= ACTION_STAMINA_COST;
     ent->hp -= player->attack;
+    record_damage_dealt(player, player->attack);
     const char* item_label = (ent->drop_item_id >= 0 && ent->drop_item_id < TOTAL_ITEMS)
         ? item_names[ent->drop_item_id]
         : "Ресурс";
@@ -145,6 +151,7 @@ static void handle_resource_harvest(
     if (ent->hp <= 0) {
         ent->is_alive = 0;
         (*harvested_count)++;
+        player->stats.resources_gathered++;
         if (add_item_to_inventory(player, ent->drop_item_id)) {
             snprintf(last_event, event_cap, "Вы разрубили %c и получили: %s!", ent->symbol, item_label);
         }
@@ -169,6 +176,7 @@ static void handle_heal_pickup(
     player->x = new_x;
     player->y = new_y;
     ent->is_alive = 0;
+    player->stats.heals_collected++;
 
     player->hp += HEAL_ITEM_HP;
     if (player->hp > player->max_hp) player->hp = player->max_hp;
@@ -190,10 +198,12 @@ static void handle_monster_combat(
     player->stamina -= ACTION_STAMINA_COST;
     int to_monster = calc_damage(player->attack, ent->defense);
     ent->hp -= to_monster;
+    record_damage_dealt(player, to_monster);
 
     if (ent->hp <= 0) {
         ent->is_alive = 0;
         (*monsters_defeated)++;
+        player->stats.monsters_defeated++;
         player->gold += ent->gold_reward;
         const char* label = ent->is_mimic ? "Мимик" : "Монстр";
         if (add_item_to_inventory(player, ent->drop_item_id)) {
@@ -212,6 +222,7 @@ static void handle_monster_combat(
 
     int to_player = calc_damage(ent->attack, player->defense);
     player->hp -= to_player;
+    record_damage_taken(player, to_player);
     if (player->hp < 0) player->hp = 0;
 
     snprintf(last_event, event_cap, "Бой с %c: вы нанесли %d урона (HP врага: %d), получено %d урона (ваше HP: %d).",
@@ -247,6 +258,7 @@ static void handle_chest_interaction(
 
         int ambush_dmg = calc_damage(ent->attack, player->defense);
         player->hp -= ambush_dmg;
+        record_damage_taken(player, ambush_dmg);
         if (player->hp < 0) player->hp = 0;
 
         snprintf(last_event, event_cap, "Сундук оказался Мимиком (уровень этажа %d)! Он куснул вас на %d урона (HP: %d).",
@@ -303,6 +315,7 @@ static int adventure_update(
 
     int new_x = player->x;
     int new_y = player->y;
+    player->stats.total_steps++;
     if (dir == MOVE_UP) new_y--;
     else if (dir == MOVE_DOWN) new_y++;
     else if (dir == MOVE_LEFT) new_x--;
@@ -521,6 +534,8 @@ void run_adventure(struct Player* player, int* day, int* hour, const char item_n
     if (!start_floor(player, 1, &map, &entities, &entity_count)) {
         return;
     }
+    time_t floor_start_time = time(NULL);
+    int timed_floor = map->floor;
 
     int wraps = 0;
     int portal_spawned = 0;
@@ -543,6 +558,15 @@ void run_adventure(struct Player* player, int* day, int* hour, const char item_n
             &harvested_count, &monsters_defeated,
             item_names, last_event, sizeof(last_event), dir
         );
+
+        if (!running) {
+            record_floor_time(player, timed_floor, difftime(time(NULL), floor_start_time));
+        }
+        else if (map != NULL && map->floor != timed_floor) {
+            record_floor_time(player, timed_floor, difftime(time(NULL), floor_start_time));
+            timed_floor = map->floor;
+            floor_start_time = time(NULL);
+        }
 
         /* 3. RENDER */
         if (running) {
