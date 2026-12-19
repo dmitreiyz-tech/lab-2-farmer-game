@@ -33,4 +33,4 @@
 Файлы логов не удаляются и хранятся в папке logs/.
 
 Команда для компиляции проекта: msbuild .\farmer-game\farmer-game.vcxproj /m /p:Configuration=Release /p:Platform=x64 /p:OutDir=.\farmer-game\build\
-Команда для запуска с аргументом: .\build\farmer-game.exe .\save.txt
+Команда для запуска с аргументом: .\build\farmer-game.exe save.txt
