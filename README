@@ -31,3 +31,6 @@
 	00:14 Побеждён монстр, получено 15 золота
 	00:19 Переход на следующий уровень
 Файлы логов не удаляются и хранятся в папке logs/.
+
+Команда для компиляции проекта: msbuild .\farmer-game\farmer-game.vcxproj /m /p:Configuration=Release /p:Platform=x64 /p:OutDir=.\farmer-game\build\
+Команда для запуска с аргументом: .\build\farmer-game.exe .\save.txt
